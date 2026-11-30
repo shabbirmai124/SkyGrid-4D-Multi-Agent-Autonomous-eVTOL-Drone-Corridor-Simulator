@@ -1,6 +1,5 @@
-"""FastAPI WebSocket & HTTP server coordinating Godot 4 and Browser Telemetry UI."""
-
 from __future__ import annotations
+"""FastAPI WebSocket & HTTP server coordinating Godot 4 and Browser Telemetry UI."""
 
 import asyncio
 import json
@@ -23,7 +22,6 @@ from models import (
     GRID_Y,
     GRID_Z,
     NegotiationDecision,
-    StormZone,
     Vertiport,
 )
 from physics import mission_label_for
@@ -35,7 +33,7 @@ STATIC_DIR = Path(__file__).resolve().parent / "static"
 class StormRequest(BaseModel):
     center_x: Optional[int] = None
     center_z: Optional[int] = None
-    radius_cells: float = Field(default=5.5, ge=2.0, le=10.0)
+    radius_cells: float = Field(default=6.0, ge=2.0, le=10.0)
 
 
 class ResetRequest(BaseModel):
@@ -73,7 +71,7 @@ class SimulationHub:
         contentions: List[ContentionCandidate],
         tick: int,
     ) -> None:
-        for candidate in contentions[:2]:  # Cap concurrent broker calls per tick
+        for candidate in contentions[:2]:
             self.broker.schedule_negotiation(
                 candidate,
                 self.coordinator.vertiports,
@@ -129,7 +127,6 @@ class SimulationHub:
             except asyncio.CancelledError:
                 break
             except Exception:
-                # Keep server loop resilient
                 await asyncio.sleep(0.25)
 
 
@@ -147,12 +144,12 @@ async def lifespan(_: FastAPI):
             try:
                 await hub._bg_task
             except asyncio.CancelledError:
-                pass
+                hub._bg_task = None
 
 
 app = FastAPI(
-    title="Multi-Agent Autonomous eVTOL & Drone Corridor Simulator",
-    version="0.1.0",
+    title="SkyGrid-4D Multi-Agent Autonomous eVTOL & Drone Corridor Simulator",
+    version="1.0.0",
     lifespan=lifespan,
 )
 
@@ -224,10 +221,10 @@ async def api_reset_sim(req: ResetRequest) -> Dict[str, Any]:
 
 @app.websocket("/ws")
 async def godot_websocket_endpoint(ws: WebSocket) -> None:
-    """Godot 4 physics client endpoint (Blueprint Step 1 & Step 2 protocol)."""
+    """Godot 4.3 physics client endpoint enforcing exact SkyGrid-4D Section 3 wire protocol."""
     await ws.accept()
     hub.godot_clients.add(ws)
-    sim_tick = 0
+    sim_tick: int = 0
     try:
         while True:
             raw_data = await ws.receive_text()
@@ -251,7 +248,11 @@ async def godot_websocket_endpoint(ws: WebSocket) -> None:
                 continue
 
             if msg_type == "spawn_storm":
-                if payload.get("active") is False or payload.get("clear", False) or payload.get("action") == "clear":
+                if (
+                    payload.get("active") is False
+                    or payload.get("clear", False)
+                    or payload.get("action") == "clear"
+                ):
                     hub.coordinator.clear_storms()
                     await ws.send_text(
                         json.dumps({"type": "storm_cleared", "active_storm_voxels": 0})
@@ -266,13 +267,13 @@ async def godot_websocket_endpoint(ws: WebSocket) -> None:
                 else:
                     cx = int(payload.get("center_x", 20))
                     cz = int(payload.get("center_z", 20))
-                radius = float(payload.get("radius", payload.get("radius_cells", 6.0)))
+                radius: float = float(payload.get("radius", payload.get("radius_cells", 6.0)))
                 storm = hub.coordinator.set_storm_zone(
                     cx,
                     cz,
                     radius=radius,
                     active=True,
-                    storm_id=payload.get("id", f"STORM-G-{sim_tick}"),
+                    storm_id=str(payload.get("id", f"STORM-G-{sim_tick}")),
                 )
                 if payload.get("voxels"):
                     hub.coordinator.add_storm_voxels(payload["voxels"])
@@ -290,17 +291,23 @@ async def godot_websocket_endpoint(ws: WebSocket) -> None:
 
             if msg_type == "clear_storms":
                 hub.coordinator.clear_storms()
-                await ws.send_text(json.dumps({"type": "storm_cleared"}))
+                await ws.send_text(
+                    json.dumps({"type": "storm_cleared", "active_storm_voxels": 0})
+                )
                 continue
 
             if msg_type == "state_sync":
                 sim_tick += 1
                 drones: List[DroneState] = []
                 for raw_d in payload.get("drones", []):
+                    raw_pos = raw_d["pos"]
+                    raw_goal = raw_d["goal"]
+                    pos_t = (int(raw_pos[0]), int(raw_pos[1]), int(raw_pos[2]))
+                    goal_t = (int(raw_goal[0]), int(raw_goal[1]), int(raw_goal[2]))
                     d = DroneState(
-                        id=raw_d["id"],
-                        pos=tuple(int(v) for v in raw_d["pos"]),
-                        goal=tuple(int(v) for v in raw_d["goal"]),
+                        id=str(raw_d["id"]),
+                        pos=pos_t,
+                        goal=goal_t,
                         soc=float(raw_d["soc"]),
                         mission_priority=float(raw_d["mission_priority"]),
                         delay_sec=float(raw_d.get("delay_sec", 0.0)),
@@ -343,8 +350,15 @@ async def godot_websocket_endpoint(ws: WebSocket) -> None:
                     "drones": [
                         {
                             **d.model_dump(),
-                            "world_pos": [d.pos[0] * CELL_SIZE_M, d.pos[1] * CELL_SIZE_M, d.pos[2] * CELL_SIZE_M],
-                            "route": [list(pt) for pt in routes.get(d.id, [d.pos])],
+                            "world_pos": [
+                                float(d.pos[0]) * CELL_SIZE_M,
+                                float(d.pos[1]) * CELL_SIZE_M,
+                                float(d.pos[2]) * CELL_SIZE_M,
+                            ],
+                            "route": [
+                                [int(pt[0]), int(pt[1]), int(pt[2])]
+                                for pt in routes.get(d.id, [d.pos])
+                            ],
                         }
                         for d in drones
                     ],
@@ -365,7 +379,7 @@ async def godot_websocket_endpoint(ws: WebSocket) -> None:
                         "total_reroutes": hub.coordinator.total_reroutes,
                     },
                     "heatmap": [
-                        {"x": k[0], "z": k[1], "hits": v}
+                        {"x": int(k[0]), "z": int(k[1]), "hits": int(v)}
                         for k, v in sorted(
                             hub.coordinator.corridor_heatmap.items(),
                             key=lambda item: item[1],
@@ -381,7 +395,8 @@ async def godot_websocket_endpoint(ws: WebSocket) -> None:
                             "type": "routes_update",
                             "tick": sim_tick,
                             "routes": {
-                                k: [list(pt) for pt in v[:6]] for k, v in routes.items()
+                                k: [[int(pt[0]), int(pt[1]), int(pt[2])] for pt in v[:6]]
+                                for k, v in routes.items()
                             },
                             "logs": combined_logs,
                             "negotiations": new_negotiations,
@@ -391,7 +406,7 @@ async def godot_websocket_endpoint(ws: WebSocket) -> None:
                     )
                 )
     except WebSocketDisconnect:
-        pass
+        hub.godot_clients.discard(ws)
     finally:
         hub.godot_clients.discard(ws)
         if not hub.godot_clients:
@@ -416,7 +431,7 @@ async def dashboard_websocket_endpoint(ws: WebSocket) -> None:
                 hub.simulator.spawn_storm(
                     cmd.get("center_x"),
                     cmd.get("center_z"),
-                    float(cmd.get("radius_cells", 5.5)),
+                    float(cmd.get("radius_cells", 6.0)),
                 )
             elif action == "clear_storms":
                 hub.coordinator.clear_storms()
@@ -440,6 +455,6 @@ async def dashboard_websocket_endpoint(ws: WebSocket) -> None:
 
             await hub.broadcast_dashboard()
     except WebSocketDisconnect:
-        pass
+        hub.dashboard_clients.discard(ws)
     finally:
         hub.dashboard_clients.discard(ws)

@@ -1,5 +1,5 @@
-extends MeshInstance3D
 class_name TrajectoryRenderer
+extends MeshInstance3D
 
 const CELL_SIZE: float = 10.0
 const GRID_Y: int = 8
@@ -7,6 +7,7 @@ const GRID_Y: int = 8
 var _immediate_mesh: ImmediateMesh
 var _line_material: StandardMaterial3D
 var _storm_mesh_inst: MeshInstance3D
+var _paths_visible: bool = true
 
 
 func _ready() -> void:
@@ -25,20 +26,21 @@ func _ready() -> void:
 func _build_storm_cylinder() -> void:
 	_storm_mesh_inst = MeshInstance3D.new()
 	_storm_mesh_inst.name = "StormCylinder"
-	var cyl := CylinderMesh.new()
+	var cyl: CylinderMesh = CylinderMesh.new()
 	cyl.top_radius = 6.0 * CELL_SIZE
 	cyl.bottom_radius = 6.0 * CELL_SIZE
 	cyl.height = float(GRID_Y - 1) * CELL_SIZE
 	_storm_mesh_inst.mesh = cyl
 
-	var storm_mat := StandardMaterial3D.new()
-	storm_mat.albedo_color = Color(0.98, 0.22, 0.28, 0.28)
+	var storm_mat: StandardMaterial3D = StandardMaterial3D.new()
+	storm_mat.albedo_color = Color(0.98, 0.20, 0.24, 0.26)
 	storm_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	storm_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	storm_mat.emission_enabled = true
-	storm_mat.emission = Color(0.95, 0.18, 0.25)
-	storm_mat.emission_energy_multiplier = 0.75
+	storm_mat.emission = Color(0.95, 0.16, 0.22)
+	storm_mat.emission_energy_multiplier = 0.85
 	_storm_mesh_inst.material_override = storm_mat
+	_storm_mesh_inst.position = Vector3(200.0, 35.0, 200.0)
 	_storm_mesh_inst.visible = false
 	add_child(_storm_mesh_inst)
 
@@ -48,7 +50,7 @@ func set_storm_zone(active: bool, center: Vector2i = Vector2i(20, 20), radius_ce
 		return
 	_storm_mesh_inst.visible = active
 	if active:
-		var cyl := _storm_mesh_inst.mesh as CylinderMesh
+		var cyl: CylinderMesh = _storm_mesh_inst.mesh as CylinderMesh
 		if cyl != null:
 			cyl.top_radius = radius_cells * CELL_SIZE
 			cyl.bottom_radius = radius_cells * CELL_SIZE
@@ -59,14 +61,26 @@ func set_storm_zone(active: bool, center: Vector2i = Vector2i(20, 20), radius_ce
 		)
 
 
+func toggle_paths() -> bool:
+	_paths_visible = not _paths_visible
+	if not _paths_visible and _immediate_mesh != null:
+		_immediate_mesh.clear_surfaces()
+	return _paths_visible
+
+
 func update_trajectories(routes: Dictionary, drones: Dictionary) -> void:
 	if _immediate_mesh == null:
 		return
 	_immediate_mesh.clear_surfaces()
+	if not _paths_visible:
+		return
 
 	var has_segments: bool = false
-	for id in routes:
-		var pts: Array = routes[id]
+	for id_key: Variant in routes.keys():
+		var pts_var: Variant = routes[id_key]
+		if not (pts_var is Array):
+			continue
+		var pts: Array = pts_var
 		if pts.size() < 2:
 			continue
 
@@ -74,23 +88,24 @@ func update_trajectories(routes: Dictionary, drones: Dictionary) -> void:
 			_immediate_mesh.surface_begin(Mesh.PRIMITIVE_LINES, _line_material)
 			has_segments = true
 
-		var line_color := Color(0.2, 0.92, 0.45)
-		if drones.has(id):
-			var drone_node: Node3D = drones[id]
-			var prio: float = float(drone_node.mission_priority)
-			var soc_val: float = float(drone_node.soc)
-			if soc_val < 22.0 or bool(drone_node.is_charging_divert):
-				line_color = Color(1.0, 0.55, 0.1)
-			elif prio >= 9.5:
-				line_color = Color(1.0, 0.22, 0.28)
-			elif prio >= 3.5:
-				line_color = Color(0.15, 0.85, 1.0)
+		var line_color: Color = Color(0.22, 0.95, 0.48)
+		if drones.has(id_key):
+			var drone_var: Variant = drones[id_key]
+			if drone_var is DroneController:
+				var drone_node: DroneController = drone_var
+				line_color = drone_node.get_role_color()
 
-		for i in range(pts.size() - 1):
-			var p0: Array = pts[i]
-			var p1: Array = pts[i + 1]
-			var v0 := Vector3(float(int(p0[0])), float(int(p0[1])), float(int(p0[2]))) * CELL_SIZE
-			var v1 := Vector3(float(int(p1[0])), float(int(p1[1])), float(int(p1[2]))) * CELL_SIZE
+		for i: int in range(pts.size() - 1):
+			var p0_var: Variant = pts[i]
+			var p1_var: Variant = pts[i + 1]
+			if not (p0_var is Array and p1_var is Array):
+				continue
+			var p0: Array = p0_var
+			var p1: Array = p1_var
+			if p0.size() < 3 or p1.size() < 3:
+				continue
+			var v0: Vector3 = Vector3(float(int(p0[0])), float(int(p0[1])), float(int(p0[2]))) * CELL_SIZE
+			var v1: Vector3 = Vector3(float(int(p1[0])), float(int(p1[1])), float(int(p1[2]))) * CELL_SIZE
 			_immediate_mesh.surface_set_color(line_color)
 			_immediate_mesh.surface_add_vertex(v0)
 			_immediate_mesh.surface_set_color(line_color)

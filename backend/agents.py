@@ -1,6 +1,5 @@
-"""Asynchronous Airspace Broker using Gemini 2.5 Flash structured JSON with deterministic fallback."""
-
 from __future__ import annotations
+"""Asynchronous Airspace Broker using Gemini 2.5 Flash structured JSON with deterministic fallback."""
 
 import asyncio
 import json
@@ -13,6 +12,7 @@ import httpx
 from models import (
     ContentionCandidate,
     DroneState,
+    LOW_SOC_THRESHOLD,
     NegotiationDecision,
     Vertiport,
 )
@@ -70,10 +70,10 @@ class AirspaceBroker:
         cooldown_ticks: int = 20,
         timeout_sec: float = 2.5,
     ) -> None:
-        self.api_key = api_key if api_key is not None else os.getenv("GEMINI_API_KEY", "").strip()
-        self.model = model or os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash"
-        self.cooldown_ticks = cooldown_ticks
-        self.timeout_sec = timeout_sec
+        self.api_key: str = api_key if api_key is not None else os.getenv("GEMINI_API_KEY", "").strip()
+        self.model: str = model or os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash"
+        self.cooldown_ticks: int = cooldown_ticks
+        self.timeout_sec: float = timeout_sec
         self._last_pair_tick: Dict[Tuple[str, str], int] = {}
         self._inflight_pairs: Set[Tuple[str, str]] = set()
         self._tasks: Set[asyncio.Task[None]] = set()
@@ -102,16 +102,20 @@ class AirspaceBroker:
         candidate: ContentionCandidate,
         vertiports: Iterable[Vertiport],
     ) -> Dict[str, object]:
-        agents_data = []
-        vp_list = list(vertiports)
+        agents_data: List[Dict[str, object]] = []
+        vp_list: List[Vertiport] = list(vertiports)
         for d in candidate.drones_snapshot:
-            eta_sec = abs(d.goal[0] - d.pos[0]) + abs(d.goal[1] - d.pos[1]) + abs(d.goal[2] - d.pos[2])
+            eta_sec: int = (
+                abs(d.goal[0] - d.pos[0])
+                + abs(d.goal[1] - d.pos[1])
+                + abs(d.goal[2] - d.pos[2])
+            )
             nearest_vp = find_nearest_vertiport(d.pos, vp_list)
             agents_data.append(
                 {
                     "id": d.id,
-                    "pos": list(d.pos),
-                    "goal": list(d.goal),
+                    "pos": [int(d.pos[0]), int(d.pos[1]), int(d.pos[2])],
+                    "goal": [int(d.goal[0]), int(d.goal[1]), int(d.goal[2])],
                     "soc_percent": round(d.soc, 2),
                     "mission_priority": d.mission_priority,
                     "mission_label": d.mission_label,
@@ -122,14 +126,22 @@ class AirspaceBroker:
             )
         return {
             "event_reason": candidate.reason,
-            "contending_voxel": list(candidate.voxel),
+            "contending_voxel": [
+                int(candidate.voxel[0]),
+                int(candidate.voxel[1]),
+                int(candidate.voxel[2]),
+            ],
             "urgency_scores": {
                 candidate.drone_a_id: candidate.urgency_a,
                 candidate.drone_b_id: candidate.urgency_b,
             },
             "conflicting_agents": agents_data,
             "available_charging_pads": [
-                {"id": vp.id, "name": vp.name, "pos": list(vp.pos)}
+                {
+                    "id": vp.id,
+                    "name": vp.name,
+                    "pos": [int(vp.pos[0]), int(vp.pos[1]), int(vp.pos[2])],
+                }
                 for vp in vp_list
                 if vp.is_charging_hub
             ],
@@ -143,7 +155,8 @@ class AirspaceBroker:
     ) -> NegotiationDecision:
         """Rule-based utility broker fallback matching exact structured output schema."""
         if len(candidate.drones_snapshot) >= 2:
-            d_a, d_b = candidate.drones_snapshot[0], candidate.drones_snapshot[1]
+            d_a = candidate.drones_snapshot[0]
+            d_b = candidate.drones_snapshot[1]
         else:
             d_a = DroneState(id=candidate.drone_a_id, pos=candidate.voxel, goal=candidate.voxel)
             d_b = DroneState(id=candidate.drone_b_id, pos=candidate.voxel, goal=candidate.voxel)
@@ -155,7 +168,7 @@ class AirspaceBroker:
         else:
             winner, yielding = d_b, d_a
 
-        if yielding.soc < 22.0:
+        if yielding.soc < LOW_SOC_THRESHOLD:
             action = "divert_to_charger"
         elif yielding.pos[1] <= 4:
             action = "reroute_altitude_up"
@@ -166,16 +179,18 @@ class AirspaceBroker:
         else:
             action = "hold_sector"
 
-        urg_gap = round(abs(candidate.urgency_a - candidate.urgency_b), 2)
-        credit_transfer = round(min(25.0, max(5.0, 10.0 + (2.0 - min(2.0, urg_gap)) * 3.5)), 1)
-        alt_m = yielding.pos[1] * 10
+        urg_gap: float = round(abs(candidate.urgency_a - candidate.urgency_b), 2)
+        credit_transfer: float = round(
+            min(25.0, max(5.0, 10.0 + (2.0 - min(2.0, urg_gap)) * 3.5)), 1
+        )
+        alt_m: int = yielding.pos[1] * 10
         vp = find_nearest_vertiport(yielding.pos, vertiports)
-        pad_note = f" (nearest pad {vp.id})" if vp and action == "divert_to_charger" else ""
+        pad_note: str = f" (nearest pad {vp.id})" if vp and action == "divert_to_charger" else ""
 
-        transcript = (
-            f"{yielding.id} yielding Sector ({candidate.voxel[0]}, {candidate.voxel[2]}) "
-            f"altitude {alt_m}m to {winner.mission_label} {winner.id}; "
-            f"accepting {credit_transfer} priority credits via {action}{pad_note}."
+        transcript: str = (
+            f"{yielding.id} yielding ({candidate.voxel[0]},{candidate.voxel[1]},{candidate.voxel[2]}) "
+            f"alt {alt_m}m to {winner.mission_label} {winner.id} "
+            f"(+{credit_transfer} cr via {action}{pad_note})."
         )
         return NegotiationDecision(
             winner_id=winner.id,
@@ -197,21 +212,21 @@ class AirspaceBroker:
     ) -> NegotiationDecision:
         """Query Gemini 2.5 Flash REST API with enforced JSON schema; raise on invalid/error."""
         prompt_payload = self.build_prompt_payload(candidate, vertiports)
-        instruction = (
+        instruction: str = (
             "You are an autonomous Urban Air Mobility ATC Airspace Broker. "
             "Resolve the corridor contention between the two eVTOL drones fairly and safely. "
-            "Prioritize Medical Organ transport and critically low battery (<22% SoC). "
+            "Prioritize Medical Organ transport and critically low battery (<24% SoC). "
             "Pick winner_id and yielding_id strictly from the two contending agent IDs, "
             "choose one agreed_action from the schema enum, assign priority credit_transfer (5.0-25.0), "
             "and write a concise realistic ATC radio_transcript (under 180 chars).\n\n"
             f"Scenario JSON:\n{json.dumps(prompt_payload)}"
         )
 
-        url = (
+        url: str = (
             f"https://generativelanguage.googleapis.com/v1beta/models/"
             f"{self.model}:generateContent"
         )
-        body = {
+        body: Dict[str, object] = {
             "contents": [{"parts": [{"text": instruction}]}],
             "generationConfig": {
                 "temperature": 0.2,
@@ -219,7 +234,7 @@ class AirspaceBroker:
                 "responseSchema": GEMINI_RESPONSE_SCHEMA,
             },
         }
-        headers = {
+        headers: Dict[str, str] = {
             "Content-Type": "application/json",
             "x-goog-api-key": self.api_key,
         }
@@ -229,16 +244,16 @@ class AirspaceBroker:
             resp.raise_for_status()
             data = resp.json()
 
-        text = data["candidates"][0]["content"]["parts"][0]["text"]
+        text: str = data["candidates"][0]["content"]["parts"][0]["text"]
         parsed = json.loads(text)
 
         valid_ids = {candidate.drone_a_id, candidate.drone_b_id}
-        winner_id = str(parsed["winner_id"])
-        yielding_id = str(parsed["yielding_id"])
+        winner_id: str = str(parsed["winner_id"])
+        yielding_id: str = str(parsed["yielding_id"])
         if winner_id not in valid_ids or yielding_id not in valid_ids or winner_id == yielding_id:
             raise ValueError(f"Invalid agent IDs returned by Gemini: {parsed}")
 
-        action = str(parsed["agreed_action"])
+        action: str = str(parsed["agreed_action"])
         if action not in VALID_ACTIONS:
             raise ValueError(f"Unsupported agreed_action: {action}")
 
@@ -261,16 +276,16 @@ class AirspaceBroker:
         tick: int,
     ) -> NegotiationDecision:
         """Resolve contention using Gemini API if configured, else deterministic fallback."""
+        decision: Optional[NegotiationDecision] = None
         if self.llm_enabled:
             try:
                 decision = await self.call_gemini(candidate, vertiports, tick)
-                self._record_decision(decision)
-                return decision
             except Exception:
-                # Never stall simulation on transient API or quota error
-                pass
+                decision = None
 
-        decision = self.deterministic_negotiate(candidate, vertiports, tick)
+        if decision is None:
+            decision = self.deterministic_negotiate(candidate, vertiports, tick)
+
         self._record_decision(decision)
         return decision
 
@@ -279,8 +294,8 @@ class AirspaceBroker:
         if len(self.history) > 100:
             self.history = self.history[-100:]
         self.broker_log_queue.put_nowait(
-            f"[TICK {decision.tick} | BROKER] {decision.yielding_id} yielded {decision.agreed_action} "
-            f"to {decision.winner_id} (+{decision.credit_transfer} credits) — {decision.radio_transcript}"
+            f"[TICK {decision.tick} | BROKER] {decision.yielding_id} yielded via {decision.agreed_action} "
+            f"to {decision.winner_id} (+{decision.credit_transfer} cr) — {decision.radio_transcript}"
         )
 
     def drain_logs(self) -> List[str]:

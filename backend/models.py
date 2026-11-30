@@ -1,6 +1,5 @@
-"""Core data models and physical constants for the SkyGrid-4D eVTOL Simulator."""
-
 from __future__ import annotations
+"""Core data models and physical constants for the SkyGrid-4D eVTOL Simulator."""
 
 from enum import Enum
 from typing import Dict, List, Optional, Set, Tuple
@@ -11,18 +10,20 @@ from pydantic import BaseModel, Field
 GRID_X: int = 40
 GRID_Y: int = 8  # Layer 0 = ground, Layer 1 = vertiport pad, Layers 2..7 = flight corridors
 GRID_Z: int = 40
+CELL_SIZE: float = 10.0
 CELL_SIZE_M: float = 10.0
 DT_STEP_SEC: float = 1.0
 MAX_EXPANSIONS: int = 1200
 
 # Fixed Vertiport Charging Hubs [x, y, z]
-VERTIPORT_COORDS: Tuple[Tuple[int, int, int], ...] = (
+VERTIPORT_PADS: Tuple[Tuple[int, int, int], ...] = (
     (2, 1, 2),
     (37, 1, 2),
     (2, 1, 37),
     (37, 1, 37),
 )
-VERTIPORT_XZ: Set[Tuple[int, int]] = {(x, z) for x, _, z in VERTIPORT_COORDS}
+VERTIPORT_COORDS: Tuple[Tuple[int, int, int], ...] = VERTIPORT_PADS
+VERTIPORT_XZ: Set[Tuple[int, int]] = {(pad[0], pad[2]) for pad in VERTIPORT_PADS}
 
 # Mission priority weights (C_mission)
 MISSION_MEDICAL: float = 10.0
@@ -46,7 +47,7 @@ K_DRAG_W_PER_MPS2: float = 1.8
 E_CAP_WH: float = 1500.0
 LOW_SOC_THRESHOLD: float = 24.0
 RECHARGE_TARGET_SOC: float = 98.0
-RECHARGE_RATE_SOC_PER_SEC: float = 28.0
+RECHARGE_RATE_SOC_PER_SEC: float = 30.0
 
 # Multi-agent urgency bidding weights
 URGENCY_W1_BATTERY: float = 15.0

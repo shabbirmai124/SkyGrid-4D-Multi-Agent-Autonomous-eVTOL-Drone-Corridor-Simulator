@@ -1,6 +1,5 @@
-"""Mathematical physics, battery discharge, and urgency bidding models."""
-
 from __future__ import annotations
+"""Mathematical physics, battery discharge, and urgency bidding models."""
 
 import math
 from typing import Iterable, Optional, Tuple
@@ -49,10 +48,12 @@ def compute_power_draw_w(
 
     P_total = P_avionics + k_hover*(m_empty + m_p) + k_climb*max(0, v_y) + k_drag*||v_xz||^2
     """
-    vx, vy, vz = vel_mps
-    horiz_speed_sq = vx * vx + vz * vz
-    climb_speed = max(0.0, vy)
-    total_mass = M_EMPTY_KG + max(0.0, payload_kg)
+    vx: float = float(vel_mps[0])
+    vy: float = float(vel_mps[1])
+    vz: float = float(vel_mps[2])
+    horiz_speed_sq: float = (vx * vx) + (vz * vz)
+    climb_speed: float = max(0.0, vy)
+    total_mass: float = M_EMPTY_KG + max(0.0, payload_kg)
     return (
         P_AVIONICS_W
         + (K_HOVER_W_PER_KG * total_mass)
@@ -79,9 +80,9 @@ def step_drone_battery(
     payload_kg: float = 4.0,
 ) -> Tuple[float, float]:
     """Update battery SoC after dt_sec at given velocity; return (new_soc, power_w)."""
-    power_w = compute_power_draw_w(vel_mps, payload_kg)
-    delta = compute_delta_soc(power_w, dt_sec)
-    new_soc = max(0.0, min(100.0, soc + delta))
+    power_w: float = compute_power_draw_w(vel_mps, payload_kg)
+    delta: float = compute_delta_soc(power_w, dt_sec)
+    new_soc: float = max(0.0, min(100.0, soc + delta))
     return new_soc, power_w
 
 
@@ -92,14 +93,14 @@ def compute_urgency(
 ) -> float:
     """Compute Multi-Agent Utility Bidding Urgency Score U_i.
 
-    U_i = w1 * ((100 - SoC_i) / 100)^2 + w2 * C_mission + w3 * (t_delayed / 60)
+    U_i = 15.0 * ((100.0 - clamp(SoC_i, 0, 100)) / 100.0)^2 + C_mission + 0.5 * (max(0, t_delayed) / 60.0)
     """
-    clamped_soc = max(0.0, min(100.0, soc))
-    low_bat_factor = ((100.0 - clamped_soc) / 100.0) ** 2
+    clamped_soc: float = max(0.0, min(100.0, float(soc)))
+    low_bat_factor: float = ((100.0 - clamped_soc) / 100.0) ** 2
     return (
         (URGENCY_W1_BATTERY * low_bat_factor)
-        + (URGENCY_W2_MISSION * mission_priority)
-        + (URGENCY_W3_DELAY * (max(0.0, delay_sec) / 60.0))
+        + (URGENCY_W2_MISSION * float(mission_priority))
+        + (URGENCY_W3_DELAY * (max(0.0, float(delay_sec)) / 60.0))
     )
 
 
@@ -110,9 +111,9 @@ def heuristic_distance(
     w_h: float = 1.0,
 ) -> float:
     """3D A* heuristic penalizing vertical climb: sqrt(dx^2 + (2.5 * dy)^2 + dz^2)."""
-    dx = a[0] - b[0]
-    dy = a[1] - b[1]
-    dz = a[2] - b[2]
+    dx: float = float(a[0] - b[0])
+    dy: float = float(a[1] - b[1])
+    dz: float = float(a[2] - b[2])
     return w_h * math.sqrt((dx * dx) + ((alpha * dy) ** 2) + (dz * dz))
 
 
@@ -136,8 +137,8 @@ def estimate_step_energy_wh(
     dt_sec: float = 1.0,
 ) -> float:
     """Estimate energy consumed (Wh) transitioning between two adjacent voxels over dt_sec."""
-    vx = ((end[0] - start[0]) * CELL_SIZE_M) / dt_sec
-    vy = ((end[1] - start[1]) * CELL_SIZE_M) / dt_sec
-    vz = ((end[2] - start[2]) * CELL_SIZE_M) / dt_sec
-    power_w = compute_power_draw_w((vx, vy, vz), payload_kg)
+    vx: float = (float(end[0] - start[0]) * CELL_SIZE_M) / dt_sec
+    vy: float = (float(end[1] - start[1]) * CELL_SIZE_M) / dt_sec
+    vz: float = (float(end[2] - start[2]) * CELL_SIZE_M) / dt_sec
+    power_w: float = compute_power_draw_w((vx, vy, vz), payload_kg)
     return (power_w * dt_sec) / 3600.0

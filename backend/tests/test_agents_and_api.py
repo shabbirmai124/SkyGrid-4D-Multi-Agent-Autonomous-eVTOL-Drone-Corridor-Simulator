@@ -1,3 +1,4 @@
+from __future__ import annotations
 """Tests for AirspaceBroker (Gemini + deterministic fallback) and FastAPI WebSocket/REST endpoints."""
 
 import json
@@ -150,7 +151,7 @@ def test_rest_and_websocket_protocol():
         with client.websocket_connect("/ws") as ws:
             ws.send_text(json.dumps({"type": "init_obstacles", "obstacles": [[10, 1, 10], [10, 2, 10]]}))
             ack = json.loads(ws.receive_text())
-            assert ack == {"type": "ack", "count": 2}
+            assert ack == {"type": "init_ack", "obstacle_count": 2}
 
             ws.send_text(
                 json.dumps(
@@ -166,6 +167,8 @@ def test_rest_and_websocket_protocol():
             upd = json.loads(ws.receive_text())
             assert upd["type"] == "routes_update"
             assert "collisions_prevented" in upd["metrics"]
+            assert "storm_active" in upd["metrics"]
+            assert "active_brokers" in upd["metrics"]
             assert "active_storm_voxels" in upd["metrics"]
             assert "active_negotiations" in upd["metrics"]
             assert "EV-00" in upd["routes"]

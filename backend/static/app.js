@@ -111,10 +111,14 @@
     ctx.fillStyle = "#080e1a";
     ctx.fillRect(0, 0, W, H);
 
-    // Arterial skyways
-    ctx.fillStyle = "rgba(56, 189, 248, 0.045)";
-    ctx.fillRect(18 * cellPx, 0, 4 * cellPx, H);
-    ctx.fillRect(0, 18 * cellPx, W, 4 * cellPx);
+    // Road avenues (x % 5 == 0 and z % 5 == 0)
+    ctx.fillStyle = "rgba(56, 189, 248, 0.055)";
+    for (let i = 0; i < gx; i += 5) {
+      ctx.fillRect(i * cellPx, 0, cellPx, H);
+    }
+    for (let j = 0; j < gz; j += 5) {
+      ctx.fillRect(0, j * cellPx, W, cellPx);
+    }
 
     // Grid lines
     ctx.strokeStyle = "rgba(148, 163, 184, 0.08)";
@@ -247,7 +251,7 @@
 
       // SoC arc
       const socFrac = Math.max(0, Math.min(1, d.soc / 100));
-      ctx.strokeStyle = d.soc < 22 ? "#fb7185" : "#34d399";
+      ctx.strokeStyle = d.soc < 24 ? "#fb7185" : "#34d399";
       ctx.lineWidth = 2.2;
       ctx.beginPath();
       ctx.arc(cx, cz, radius + 3, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * socFrac);

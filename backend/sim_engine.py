@@ -1,6 +1,5 @@
-"""Built-in asynchronous fleet simulator engine for browser preview & headless testing."""
-
 from __future__ import annotations
+"""Built-in asynchronous fleet simulator engine for browser preview & headless testing."""
 
 import math
 import random
@@ -63,7 +62,7 @@ class SimulatedDrone:
             delay_sec=round(self.delay_sec, 2),
             payload_kg=self.payload_kg,
             status=self.status,
-            vel_mps=tuple(round(v, 2) for v in self.vel_mps),
+            vel_mps=(round(self.vel_mps[0], 2), round(self.vel_mps[1], 2), round(self.vel_mps[2], 2)),
             power_w=round(self.power_w, 1),
             mission_label=mission_label_for(self.mission_priority),
             target_vertiport_id=self.target_vertiport_id,
@@ -102,7 +101,6 @@ class BuiltinFleetSimulator:
             cand = (x, y, z)
             if cand not in occupied and not self.coordinator.is_blocked(*cand):
                 return cand
-        # Fallback to an unobstructed high altitude voxel
         for y in range(GRID_Y - 1, 1, -1):
             for x in range(1, GRID_X - 1):
                 for z in range(1, GRID_Z - 1):
@@ -152,8 +150,8 @@ class BuiltinFleetSimulator:
             elif i < max(2, count // 3):
                 prio, payload, soc = MISSION_EXPRESS, 3.5, self.rng.uniform(55.0, 96.0)
             elif i == count - 1:
-                # Start one cargo drone near low-SoC threshold to showcase charging diversion
-                prio, payload, soc = MISSION_CARGO, 5.0, 22.8
+                # Start one cargo drone near low-SoC threshold (24%) to showcase charging diversion
+                prio, payload, soc = MISSION_CARGO, 5.0, 24.8
             elif i % 5 == 4:
                 prio, payload, soc = MISSION_REPOSITION, 0.0, self.rng.uniform(45.0, 88.0)
             else:
