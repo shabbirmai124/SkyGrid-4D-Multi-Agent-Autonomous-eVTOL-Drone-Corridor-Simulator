@@ -1,0 +1,25 @@
+[project]
+name = "evtol-corridor-simulator"
+version = "0.1.0"
+description = "Multi-Agent Autonomous eVTOL & Drone Corridor Simulator with 4D A* space-time reservation, realistic eVTOL battery physics, and async Gemini/fallback airspace negotiation."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115.0",
+    "uvicorn[standard]>=0.32.0",
+    "websockets>=13.0",
+    "numpy>=2.0.0",
+    "pydantic>=2.9.0",
+    "httpx>=0.27.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.3.0",
+    "pytest-asyncio>=0.24.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"

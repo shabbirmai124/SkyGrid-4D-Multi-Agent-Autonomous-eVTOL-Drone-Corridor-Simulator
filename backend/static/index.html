@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>eVTOL & Drone Corridor Simulator — ATC Mission Control</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-dot"></div>
+      <div>
+        <h1>eVTOL 4D Corridor Simulator</h1>
+        <span class="subtitle">Space-Time A* Reservation · Battery Physics · Utility &amp; LLM ATC Broker</span>
+      </div>
+    </div>
+
+    <div class="status-pills">
+      <span id="mode-pill" class="pill pill-info">Mode: Connecting...</span>
+      <span id="broker-pill" class="pill pill-muted">Broker: Checking...</span>
+      <span id="tick-pill" class="pill pill-mono">TICK 0</span>
+    </div>
+
+    <div class="sim-controls">
+      <button id="btn-pause" class="btn btn-secondary">Pause</button>
+      <div class="speed-group" role="group" aria-label="Simulation speed">
+        <button class="btn btn-chip active" data-speed="1">1x</button>
+        <button class="btn btn-chip" data-speed="2">2x</button>
+        <button class="btn btn-chip" data-speed="4">4x</button>
+      </div>
+      <label class="fleet-select-label">
+        Fleet
+        <select id="fleet-size">
+          <option value="8">8</option>
+          <option value="12" selected>12</option>
+          <option value="18">18</option>
+          <option value="24">24</option>
+        </select>
+      </label>
+      <button id="btn-reset" class="btn btn-secondary">Reset</button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <section class="viewport-panel">
+      <div class="viewport-toolbar">
+        <div class="legend">
+          <span class="leg"><i class="dot med"></i>Medical (P10)</span>
+          <span class="leg"><i class="dot exp"></i>Express (P4)</span>
+          <span class="leg"><i class="dot cargo"></i>Cargo (P1)</span>
+          <span class="leg"><i class="dot repo"></i>Reposition (P0.2)</span>
+          <span class="leg"><i class="dot chg"></i>Low-SoC / Charging</span>
+          <span class="leg"><i class="dot vp"></i>Vertiport Hub</span>
+        </div>
+        <div class="viewport-actions">
+          <button id="btn-storm-tool" class="btn btn-toggle">Click Map: Drop Storm</button>
+          <button id="btn-heatmap" class="btn btn-toggle active">Corridor Heatmap</button>
+        </div>
+      </div>
+
+      <div class="canvas-wrap">
+        <canvas id="airspace-canvas" width="800" height="800"></canvas>
+        <div id="canvas-hint" class="canvas-hint">
+          Click a drone to inspect telemetry · Toggle "Drop Storm" to place a No-Fly Storm Cylinder
+        </div>
+      </div>
+    </section>
+
+    <aside class="telemetry-panel">
+      <section class="card">
+        <h2>Live Airspace KPIs</h2>
+        <div class="kpi-grid">
+          <div class="kpi">
+            <span class="kpi-label">Actual Collisions</span>
+            <strong id="kpi-collisions" class="kpi-val safe">0</strong>
+          </div>
+          <div class="kpi">
+            <span class="kpi-label">Prevented Conflicts</span>
+            <strong id="kpi-prevented" class="kpi-val accent">0</strong>
+          </div>
+          <div class="kpi">
+            <span class="kpi-label">Deliveries</span>
+            <strong id="kpi-deliveries" class="kpi-val">0</strong>
+          </div>
+          <div class="kpi">
+            <span class="kpi-label">Avg Delay (s)</span>
+            <strong id="kpi-delay" class="kpi-val">0.0</strong>
+          </div>
+          <div class="kpi">
+            <span class="kpi-label">Fleet Avg SoC</span>
+            <strong id="kpi-soc" class="kpi-val">0%</strong>
+          </div>
+          <div class="kpi">
+            <span class="kpi-label">Energy Saved</span>
+            <strong id="kpi-energy" class="kpi-val safe">0%</strong>
+          </div>
+        </div>
+        <canvas id="sparkline-canvas" width="380" height="72"></canvas>
+      </section>
+
+      <section class="card">
+        <h2>Chaos &amp; Dispatch Controls</h2>
+        <div class="chaos-grid">
+          <button id="btn-dispatch-med" class="btn btn-danger">Dispatch Medical EV (P10)</button>
+          <button id="btn-spawn-storm" class="btn btn-warning">Spawn Storm Zone</button>
+          <button id="btn-drain-bat" class="btn btn-secondary">Drain Low-SoC (&lt;22%)</button>
+          <button id="btn-clear-storms" class="btn btn-secondary">Clear Storms</button>
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Selected Drone Telemetry</h2>
+        <div id="drone-inspector" class="inspector-empty">
+          Click any eVTOL on the map to inspect real-time physics, power draw, and urgency score.
+        </div>
+      </section>
+
+      <section class="card feed-card">
+        <div class="feed-header">
+          <h2>ATC Negotiation Feed</h2>
+          <span id="neg-count" class="badge">0</span>
+        </div>
+        <div id="negotiation-feed" class="feed-list">
+          <div class="feed-empty">Waiting for close-tie or storm-corridor contention...</div>
+        </div>
+        <details class="raw-logs-details">
+          <summary>4D Planner Yield Logs</summary>
+          <div id="raw-logs" class="raw-logs"></div>
+        </details>
+      </section>
+    </aside>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
